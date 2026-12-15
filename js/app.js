@@ -161,7 +161,7 @@
     h += '<button class="new-btn" id="new-btn">' + ICON_PLUS + '新项目</button>';
     h += '<input type="file" accept=".json,application/json" class="hidden-input" id="new-file">';
     h += '<input type="file" accept=".json,application/json" class="hidden-input" id="restore-file">';
-    h += '<div class="footer-links"><button id="backup">备份</button><button id="restore">恢复备份</button></div>';
+    h += '<div class="footer-links"><button id="backup"><img src="icons/backup.png" alt="" class="fl-icon">备份</button><button id="restore"><img src="icons/restore.png" alt="" class="fl-icon">恢复备份</button></div>';
     h += '</div>';
     app.innerHTML = h;
     loadImages(app);

@@ -1,10 +1,10 @@
 // Offline support: keep a copy of the app on the device.
-const VERSION = 'sheep-counter-v1.0.1';
+const VERSION = 'sheep-counter-v1.0.2';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.json',
   'js/art.js', 'js/store.js', 'js/app.js',
   'patterns/sophie-scarf.json',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'
+  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/backup.png', 'icons/restore.png'
 ];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
