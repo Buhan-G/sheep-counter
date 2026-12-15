@@ -1,5 +1,5 @@
 // Offline support: keep a copy of the app on the device.
-const VERSION = 'sheep-counter-v1.1.1';
+const VERSION = 'sheep-counter-v1.2.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.json',
   'js/art.js', 'js/store.js', 'js/app.js',
@@ -15,15 +15,18 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
-    const net = fetch(e.request).then(function (res) {
-      if (res && res.ok && new URL(e.request.url).origin === location.origin) {
-        const copy = res.clone();
-        caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
-      }
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  // Online: always fetch the newest version (so updates show straight away). Offline or slow: use the saved copy.
+  e.respondWith(caches.open(VERSION).then(function (cache) {
+    const net = fetch(e.request, { cache: 'no-cache' }).then(function (res) {
+      if (res && res.ok) cache.put(e.request, res.clone());
       return res;
-    }).catch(function () { return hit; });
-    return hit || net;
+    });
+    const timeout = new Promise(function (resolve) { setTimeout(resolve, 3000); });
+    return Promise.race([net, timeout]).then(function (res) {
+      return res || cache.match(e.request, { ignoreSearch: true }).then(function (hit) { return hit || net; });
+    }).catch(function () {
+      return cache.match(e.request, { ignoreSearch: true });
+    });
   }));
 });

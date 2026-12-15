@@ -128,7 +128,7 @@ a { color: inherit; text-decoration: none; }
 .instr { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .instr .text { font-size: 17px; line-height: 1.5; font-weight: 500; }
 .shape-pill { font-size: 12px; font-weight: 600; background: var(--pink); color: var(--pink-ink); padding: 3px 10px; border-radius: 999px; }
-.next-line { font-size: 14px; padding: 0 4px; }
+.next-line { font-size: 14px; padding: 0 18px; }
 .counter-foot { margin-top: auto; display: flex; align-items: center; gap: 14px; }
 .track { flex-grow: 1; position: relative; height: 34px; }
 .track .bg { position: absolute; left: 0; right: 0; bottom: 6px; height: 6px; border-radius: 3px; background: var(--bar); }
@@ -181,3 +181,14 @@ a { color: inherit; text-decoration: none; }
 .viewer .close { position: absolute; top: calc(env(safe-area-inset-top) + 14px); right: 16px; z-index: 2; background: rgba(255,251,244,0.92); }
 .viewer .vhint { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 18px); left: 0; right: 0; text-align: center; color: #EADFCC; font-size: 13px; }
 .instr + .next-line { margin-top: 6px; }
+
+.row-link { display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; }
+.chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 0 6px; }
+.key { padding: 0 4px; border-radius: 3px; color: var(--ink); }
+.sec { padding: 12px 16px; border-radius: 18px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.sec.cur { box-shadow: 0 0 0 2px var(--ink); padding: 14px 16px; gap: 8px; }
+.mini-row { display: flex; gap: 10px; text-align: left; font-size: 13px; padding: 7px 10px; border-radius: 10px; background: none; border: 0; }
+.mini-row .n { font-family: var(--round); font-weight: 700; color: var(--muted); width: 30px; flex-shrink: 0; }
+.mini-row.shape { background: var(--pink); }
+.mini-row.cur { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.mini-row.cur .n { color: var(--ink); }

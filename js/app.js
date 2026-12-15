@@ -127,6 +127,7 @@
       const p = project(parts[1]);
       if (parts[2] === 'count') { keepAwake(true); return renderCounter(p); }
       if (parts[2] === 'plan') return renderPlan(p);
+      if (parts[2] === 'contents') return renderContents(p);
       return renderProject(p);
     }
     ui.editing = null;
@@ -459,7 +460,7 @@
     h += '<div class="t"><h1>' + esc(p.name) + '</h1><div class="muted" style="font-size:13px">' + esc(sub) + '</div></div>';
     h += '<button class="round-btn" id="menu" aria-label="更多">' + ICON_MORE + '</button></div>';
     h += '<div class="counter-body"><div class="left">';
-    h += '<div class="row-line"><span class="muted" style="font-size:15px">第</span><b>' + n + '</b><span class="muted" style="font-size:15px">' + unit + (open ? '' : ' / 共 ' + total + ' ' + unit) + '</span></div>';
+    h += '<a class="row-link" href="#/p/' + p.id + '/contents" aria-label="打开目录"><div class="row-line"><span class="muted" style="font-size:15px">第</span><b>' + n + '</b><span class="muted" style="font-size:15px">' + unit + (open ? '' : ' / 共 ' + total + ' ' + unit) + '</span></div><span class="muted" style="font-size:12px">目录 ›</span></a>';
     h += '<button class="sheep-btn" id="tap" aria-label="完成一' + unit + '"><svg viewBox="0 0 320 250" aria-hidden="true">' + big + '</svg></button>';
     h += '<div class="hint">' + (p.finished ? '全部完成啦' : '轻点小羊，完成一' + unit) + '</div></div><div class="right">';
     if (p.finished) {
@@ -530,6 +531,136 @@
       if (!confirm('从第 1 ' + unit + '重新开始吗？')) return;
       p.row = 1; p.finished = false; p.updatedAt = Date.now(); Store.save(); closeSheet(); renderCounter(p);
     };
+  }
+
+  // ---------- contents (目录) with stitch chart ----------
+  const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+  const SHEEP_MARK = '<g stroke="#2E2826" stroke-width="1.7" stroke-linecap="round"><path d="M16 22 L15.7 27.5"/><path d="M20 23 L20 28"/><path d="M27 23 L27.2 28"/><path d="M31 22 L31.4 27.5"/></g><g fill="#FFFDF6" stroke="#D8C8AF" stroke-width="0.7"><ellipse cx="23" cy="13.5" rx="11.5" ry="7"/><circle cx="18.5" cy="7" r="4.8"/><circle cx="24" cy="5.8" r="5"/><circle cx="29.5" cy="7" r="4.8"/></g><ellipse cx="9.1" cy="14.6" rx="5.3" ry="4.9" fill="#2E2826"/><g stroke="#F4ECDF" stroke-width="1" stroke-linecap="round"><path d="M7.4 13.6 L7.45 15"/><path d="M10.8 13.6 L10.85 15"/></g>';
+
+  function stitchChart(pat, cur) {
+    const rows = pat.rows, N = rows.length;
+    const maxSt = Math.max.apply(null, rows.map(function (r) { return Math.max(r.before, r.after); }));
+    const c = Math.max(2, Math.min(4, Math.floor(160 / Math.max(1, maxSt))));
+    const ML = 28, MT = 40, H = maxSt * c, y0 = MT + H / 2;
+    const edge = Math.min(3, Math.floor((rows[0].before || 6) / 2));
+    let top = Math.floor(rows[0].before / 2), bot = rows[0].before - top, flip = 0;
+    const cols = [], marks = [];
+    rows.forEach(function (r, i) {
+      const d = r.after - r.before;
+      let side = null;
+      if (d !== 0) {
+        side = r.side ? (r.side.charAt(0) === '右' ? 't' : 'b') : (flip++ % 2 ? 'b' : 't');
+        if (side === 't') top += d; else bot += d;
+      }
+      const x = ML + i * c, yt = y0 - top * c, yb = y0 + bot * c;
+      cols.push([x, yt, yb]);
+      if (side) marks.push([x, side === 't' ? yt + edge * c : yb - (edge + 1) * c, d > 0]);
+    });
+    function stair(a, b) {
+      const pts = [];
+      a.forEach(function (q) { pts.push(q[0] + ',' + q[1], (q[0] + c) + ',' + q[1]); });
+      b.slice().reverse().forEach(function (q) { pts.push((q[0] + c) + ',' + q[2], q[0] + ',' + q[2]); });
+      return 'M' + pts.join(' L') + ' Z';
+    }
+    const outline = stair(cols, cols);
+    const topBand = stair(cols, cols.map(function (q) { return [q[0], q[1], q[1] + edge * c]; }));
+    const botBand = stair(cols.map(function (q) { return [q[0], q[2] - edge * c, q[2]]; }), cols);
+    const W = ML + N * c + 24, HH = MT + H + 34;
+    const xs = function (n) { return ML + (n - 1) * c; };
+    let g = '<svg width="' + W + '" height="' + HH + '" viewBox="0 0 ' + W + ' ' + HH + '" role="img" aria-label="形状图，现在在第 ' + cur + ' 行" style="display:block">';
+    g += '<defs><pattern id="garter" width="' + 2 * c + '" height="' + c + '" patternUnits="userSpaceOnUse"><rect width="' + c + '" height="' + c + '" fill="#FFFDF8"/><rect x="' + c + '" width="' + c + '" height="' + c + '" fill="#F6EEE0"/><path d="M0 0 H' + 2 * c + ' M0 0 V' + c + ' M' + c + ' 0 V' + c + '" stroke="#EADFCC" stroke-width="0.5"/></pattern>';
+    g += '<pattern id="slip" width="' + c + '" height="' + c + '" patternUnits="userSpaceOnUse"><rect width="' + c + '" height="' + c + '" fill="#EFE4D2"/><path d="M' + c * 0.22 + ' ' + c * 0.25 + ' L' + c / 2 + ' ' + c * 0.75 + ' L' + c * 0.78 + ' ' + c * 0.25 + '" stroke="#B9A48E" stroke-width="0.6" fill="none"/></pattern>';
+    g += '<clipPath id="shapeClip"><path d="' + outline + '"/></clipPath>';
+    g += '<filter id="pencilEdge" x="-2%" y="-10%" width="104%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="2" seed="3" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="1.6" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
+    g += '<path d="' + outline + '" fill="url(#garter)"/>';
+    if (edge > 0) g += '<path d="' + topBand + '" fill="url(#slip)"/><path d="' + botBand + '" fill="url(#slip)"/>';
+    marks.forEach(function (m) { g += '<rect x="' + m[0] + '" y="' + m[1] + '" width="' + c + '" height="' + c + '" fill="' + (m[2] ? '#F2B8B0' : '#D9938B') + '"/>'; });
+    if (cur > 1) g += '<rect x="' + ML + '" y="' + (MT - 2) + '" width="' + (cur - 1) * c + '" height="' + (H + 4) + '" fill="#B08B70" opacity="0.18" clip-path="url(#shapeClip)"/>';
+    g += '<path d="' + outline + '" fill="none" stroke="#8C7A68" stroke-width="1" filter="url(#pencilEdge)"/>';
+    (pat.sections || []).forEach(function (s, i) {
+      if (i > 0) g += '<path d="M' + xs(s.from) + ' ' + (MT - 14) + ' V' + (MT + H + 4) + '" stroke="#B9A48E" stroke-width="0.8" stroke-dasharray="3 3"/>';
+      const wide = (s.to - s.from + 1) * c > 60;
+      g += '<text x="' + ((xs(s.from) + xs(s.to) + c) / 2) + '" y="' + (MT - 18) + '" font-size="11" fill="#7A6656" text-anchor="middle">' + (CIRC[i] || '') + (wide ? ' ' + esc(s.name) : '') + '</text>';
+    });
+    if (cur >= 1 && cur <= N) {
+      g += '<rect x="' + xs(cur) + '" y="' + (MT - 6) + '" width="' + c + '" height="' + (H + 12) + '" fill="none" stroke="#4A3A2C" stroke-width="1.3" rx="1"/>';
+      g += '<g transform="translate(' + (xs(cur) - 12) + ' ' + (MT - 38) + ') scale(0.7)">' + SHEEP_MARK + '</g>';
+      g += '<text x="' + (xs(cur) + c / 2) + '" y="' + (MT + H + 26) + '" font-size="10" font-weight="700" fill="#4A3A2C" text-anchor="middle" font-family="ui-rounded, sans-serif">' + cur + '</text>';
+    }
+    const ax = MT + H + 14;
+    for (let n = 10; n <= N; n += 10) g += '<path d="M' + (xs(n) + c / 2) + ' ' + (ax - 6) + ' V' + (n % 20 ? ax - 2 : ax) + '" stroke="#C9B8A0" stroke-width="0.8"/>';
+    const labels = [1]; for (let n = 20; n < N; n += 20) labels.push(n); labels.push(N);
+    labels.forEach(function (n) { if (Math.abs(n - cur) > 4) g += '<text x="' + (xs(n) + c / 2) + '" y="' + (ax + 10) + '" font-size="9" fill="#7A6656" text-anchor="middle" font-family="ui-rounded, sans-serif">' + n + '</text>'; });
+    g += '<text x="2" y="' + (y0 + 3) + '" font-size="9" fill="#7A6656">' + rows[0].before + '针</text>';
+    g += '</svg>';
+    return { svg: g, x: xs(Math.max(1, Math.min(cur, N))) };
+  }
+
+  function renderContents(p) {
+    const pat = patternFor(p);
+    const pr = progressOf(p);
+    const unit = pr.unit;
+    const n = p.finished ? pr.total + 1 : (p.row || 1);
+    let h = '<div class="screen">';
+    h += '<div class="counter-head"><a class="round-btn" href="#/p/' + p.id + '/count" aria-label="返回计数">' + ICON_BACK + '</a><div class="t"><h1>目录</h1><div class="muted" style="font-size:13px">' + esc(p.name) + ' · ' + (p.finished ? '全部完成' : '第 ' + n + (pr.total ? ' / ' + pr.total : '') + ' ' + esc(unit)) + '</div></div></div>';
+    if (pat.simple) {
+      h += '<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><div>已织 <b class="num">' + pr.done + '</b> ' + esc(unit) + (pr.total ? ' · 共 ' + pr.total + ' ' + esc(unit) + ' · ' + pr.pct + '%' : '') + '</div>';
+      if (pr.total) h += '<div class="bar"><i style="width:' + pr.pct + '%"></i></div>';
+      h += '</div><div class="card notes"><span class="muted" style="font-size:13px">笔记</span>' + (p.notes ? '<p>' + esc(p.notes) + '</p>' : '<p class="placeholder">还没有笔记</p>') + '</div></div>';
+      app.innerHTML = h; return;
+    }
+    const chart = stitchChart(pat, p.finished ? 0 : n);
+    h += '<div class="card" style="padding:14px 0 10px;display:flex;flex-direction:column;gap:6px"><div class="chart-scroll" id="chart-scroll">' + chart.svg + '</div>';
+    h += '<div class="muted" style="font-size:12px;padding:0 14px;line-height:1.7">左右滑动查看 · 1 格 = 1 针 × 1 ' + esc(unit) + ' · <span class="key" style="background:#F2B8B0">加针</span> <span class="key" style="background:#D9938B;color:#FFFBF4">减针</span> <span class="key" style="background:#EFE4D2">滑针边</span></div></div>';
+    const secs = (pat.sections && pat.sections.length) ? pat.sections : [{ from: 1, to: pat.rows.length, name: '全部' }];
+    h += '<div style="display:flex;flex-direction:column;gap:10px">';
+    secs.forEach(function (s, i) {
+      const len = s.to - s.from + 1;
+      const isCur = !p.finished && n >= s.from && n <= s.to;
+      const done = p.finished || n > s.to;
+      const open = isCur || ui.openSec === p.id + ':' + i;
+      const stA = pat.rows[s.from - 1].before, stB = pat.rows[s.to - 1].after;
+      const shp = pat.rows.slice(s.from - 1, s.to).filter(function (r) { return r.after !== r.before; });
+      const shpDone = pat.rows.slice(s.from - 1, Math.min(s.to, n - 1)).filter(function (r) { return r.after !== r.before; }).length;
+      const kind = shp.length ? (shp[0].tag || (shp[0].after > shp[0].before ? '加针' : '减针')) : '';
+      const secPct = done ? 100 : isCur ? Math.round((n - s.from) / len * 100) : 0;
+      h += '<div class="card sec' + (isCur ? ' cur' : '') + '" data-sec="' + i + '">';
+      h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span style="font-size:16px;font-weight:600">' + (CIRC[i] || (i + 1) + '.') + ' ' + esc(s.name) + '</span>';
+      h += isCur ? '<span class="shape-pill">你在这里</span>' : done ? '<span style="font-size:12px;color:#6B7A55">已完成 ✓</span>' : '<span class="muted" style="font-size:12px">未开始</span>';
+      h += '</div><div class="muted" style="font-size:13px">第 ' + s.from + '–' + s.to + ' ' + esc(unit) + ' · ' + (stA === stB ? stA : stA + ' → ' + stB) + ' 针' + (i === secs.length - 1 && pat.finish ? ' · 然后收针' : '') + '</div>';
+      if (done || isCur) h += '<div class="bar" style="height:5px"><i style="width:' + secPct + '%"></i></div>';
+      if (isCur) h += '<div style="font-size:14px">第 ' + n + ' ' + esc(unit) + ' · 本段第 ' + (n - s.from + 1) + ' / ' + len + ' ' + esc(unit) + (shp.length ? ' · ' + kind + '已完成 ' + shpDone + ' / ' + shp.length : '') + '</div>';
+      if (open) {
+        const from = isCur ? Math.max(s.from, n - 1) : s.from, to = isCur ? Math.min(s.to, n + 1) : Math.min(s.to, s.from + 2);
+        h += '<div style="display:flex;flex-direction:column;gap:2px;margin-top:2px">';
+        for (let k = from; k <= to; k++) {
+          const r = pat.rows[k - 1], sh = r.after !== r.before;
+          h += '<button class="mini-row' + (sh ? ' shape' : '') + (k === n ? ' cur' : '') + '" data-jump="' + k + '"><span class="n">' + k + '</span><span>' + esc(r.text) + '</span></button>';
+        }
+        h += '</div><a class="muted" style="font-size:13px;align-self:flex-end;padding:4px 0" href="#/p/' + p.id + '/plan">查看全部行计划 ›</a>';
+      }
+      h += '</div>';
+    });
+    h += '</div></div>';
+    app.innerHTML = h;
+    const sc = document.getElementById('chart-scroll');
+    if (sc) sc.scrollLeft = Math.max(0, chart.x - sc.clientWidth / 2);
+    app.querySelectorAll('[data-sec]').forEach(function (el) {
+      el.onclick = function (e) {
+        if (e.target.closest('[data-jump]') || e.target.closest('a')) return;
+        const key = p.id + ':' + el.dataset.sec;
+        ui.openSec = ui.openSec === key ? null : key;
+        const y = window.scrollY; renderContents(p); window.scrollTo(0, y);
+      };
+    });
+    app.querySelectorAll('[data-jump]').forEach(function (b) {
+      b.onclick = function () {
+        const k = parseInt(b.dataset.jump, 10);
+        if (k === n) return go('#/p/' + p.id + '/count');
+        if (!confirm('跳到第 ' + k + ' ' + unit + '吗？')) return;
+        p.row = k; p.finished = false; p.updatedAt = Date.now(); Store.save(); go('#/p/' + p.id + '/count');
+      };
+    });
   }
 
   // ---------- row plan ----------
