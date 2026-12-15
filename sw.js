@@ -1,5 +1,5 @@
 // Offline support: keep a copy of the app on the device.
-const VERSION = 'sheep-counter-v1.0.2';
+const VERSION = 'sheep-counter-v1.1.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.json',
   'js/art.js', 'js/store.js', 'js/app.js',

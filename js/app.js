@@ -37,11 +37,19 @@
     const d = new Date(ts);
     return (d.getMonth() + 1) + '月' + d.getDate() + '日';
   }
+  // A self-made project has no pattern file: it just counts rows (optionally up to a total).
+  function patternFor(p) {
+    if (p.patternId) return Store.getPattern(p.patternId);
+    const total = parseInt(p.totalRows, 10) || 0;
+    const rows = [];
+    for (let i = 0; i < total; i++) rows.push({ text: '', before: 0, after: 0 });
+    return { simple: true, unit: p.unit || '行', rows: total ? rows : null };
+  }
   function progressOf(p) {
-    const pat = Store.getPattern(p.patternId);
-    const total = pat ? pat.rows.length : 0;
+    const pat = patternFor(p);
+    const total = pat && pat.rows ? pat.rows.length : 0;
     const done = p.finished ? total : Math.max(0, (p.row || 1) - 1);
-    return { total: total, done: done, pct: total ? Math.round(done / total * 100) : 0, pattern: pat };
+    return { total: total, done: done, pct: total ? Math.round(done / total * 100) : 0, pattern: pat, unit: (pat && pat.unit) || '行' };
   }
   function toast(msg) {
     const t = document.createElement('div');
@@ -114,6 +122,7 @@
     closeSheet();
     const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
     keepAwake(false);
+    if (parts[0] === 'new') return renderNew();
     if (parts[0] === 'p' && project(parts[1])) {
       const p = project(parts[1]);
       if (parts[2] === 'count') { keepAwake(true); return renderCounter(p); }
@@ -153,9 +162,9 @@
       h += '<a class="card project-card" href="#/p/' + p.id + '">';
       h += '<div class="thumb" ' + (p.cover ? 'data-img="' + p.id + ':cover"' : '') + '>成品图</div>';
       h += '<div style="display:flex;flex-direction:column;gap:6px;flex-grow:1;min-width:0">';
-      h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span style="font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + '</span><span class="num muted" style="font-weight:600;font-size:13px">' + pr.pct + '%</span></div>';
+      h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span style="font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + '</span><span class="num muted" style="font-weight:600;font-size:13px;white-space:nowrap">' + (pr.total ? pr.pct + '%' : pr.done + ' ' + pr.unit) + '</span></div>';
       h += '<div style="display:flex;align-items:center;gap:8px;font-size:12px" class="muted"><span class="tag">' + icon(p.craft, 15) + CRAFT[p.craft] + '</span><span>上次：' + relDay(p.lastWorked) + '</span></div>';
-      h += '<div class="bar"><i style="width:' + pr.pct + '%"></i></div>';
+      if (pr.total) h += '<div class="bar"><i style="width:' + pr.pct + '%"></i></div>';
       h += '</div></a>';
     });
     h += '<button class="new-btn" id="new-btn">' + ICON_PLUS + '新项目</button>';
@@ -169,7 +178,14 @@
     app.querySelectorAll('[data-status]').forEach(function (b) { b.onclick = function () { ui.status = b.dataset.status; renderList(); }; });
     app.querySelectorAll('[data-craft]').forEach(function (b) { b.onclick = function () { ui.craft = b.dataset.craft; renderList(); }; });
     const nf = document.getElementById('new-file');
-    document.getElementById('new-btn').onclick = function () { nf.click(); };
+    document.getElementById('new-btn').onclick = function () {
+      sheetRoot.innerHTML = '<div class="backdrop" id="bd"><div class="sheet" role="dialog" aria-label="新项目"><div class="grab"></div>' +
+        '<button class="item" id="n-self"><span>自己填写<br><span class="muted" style="font-size:13px">名称、行数和毛线信息，离线也能用</span></span><span class="muted">›</span></button>' +
+        '<button class="item" id="n-file"><span>导入行计划文件<br><span class="muted" style="font-size:13px">Claude 转换好的图解文件</span></span><span class="muted">›</span></button></div></div>';
+      document.getElementById('bd').onclick = function (e) { if (e.target.id === 'bd') closeSheet(); };
+      document.getElementById('n-self').onclick = function () { go('#/new'); };
+      document.getElementById('n-file').onclick = function () { closeSheet(); nf.click(); };
+    };
     nf.onchange = function () { if (nf.files[0]) importPattern(nf.files[0]); };
     document.getElementById('backup').onclick = exportBackup;
     const rf = document.getElementById('restore-file');
@@ -254,8 +270,9 @@
     h += '<div class="title-block" style="display:flex;flex-direction:column;gap:4px"><h1>' + esc(p.name) + '</h1>';
     h += '<div class="muted" style="font-size:13px;display:flex;align-items:center;gap:8px"><span class="tag">' + icon(p.craft, 15) + CRAFT[p.craft] + '</span>' + esc(p.source || '') + '</div></div>';
     h += '<div class="card progress-card"><div style="display:flex;flex-direction:column;gap:6px;flex-grow:1">';
-    h += '<div class="muted" style="font-size:13px">已织 <b class="num" style="color:var(--ink);font-size:18px">' + pr.done + '</b> / ' + pr.total + ' ' + esc((pr.pattern && pr.pattern.unit) || '行') + ' · ' + pr.pct + '%</div>';
-    h += '<div class="bar"><i style="width:' + pr.pct + '%"></i></div></div>';
+    h += '<div class="muted" style="font-size:13px">已织 <b class="num" style="color:var(--ink);font-size:18px">' + pr.done + '</b> ' + (pr.total ? '/ ' + pr.total + ' ' + esc(pr.unit) + ' · ' + pr.pct + '%' : esc(pr.unit)) + '</div>';
+    if (pr.total) h += '<div class="bar"><i style="width:' + pr.pct + '%"></i></div>';
+    h += '</div>';
     h += '<a class="pill-btn dark" style="height:48px;display:flex;align-items:center;white-space:nowrap" href="#/p/' + p.id + '/count">' + (pr.done ? '继续计数' : '开始计数') + '</a></div>';
     h += '<button class="chart-box" id="chart" aria-label="打开图解，可缩放查看">';
     if (p.chart) h += '<div data-img="' + p.id + ':chart" style="position:absolute;inset:0"></div><span class="zoom-hint">' + ICON_ZOOM + '点开放大查看</span>';
@@ -298,6 +315,12 @@
     h += '<button class="photo-pick" id="pick-cover" ' + (!ed.cover && p.cover ? 'data-img="' + p.id + ':cover"' : '') + '>' + (ed.cover ? '<img alt="" src="' + ed.coverUrl + '">' : '添加成品图') + '</button>';
     h += '<button class="photo-pick" id="pick-chart" ' + (!ed.chart && p.chart ? 'data-img="' + p.id + ':chart"' : '') + '>' + (ed.chart ? '<img alt="" src="' + ed.chartUrl + '">' : '添加图解图片') + '</button>';
     h += '</div><div class="muted" style="font-size:12px">左：成品图（显示在项目卡片上） · 右：图解图片（可放大查看）</div></div>';
+    if (!p.patternId) {
+      h += '<div class="field"><label for="f-total">总' + esc(p.unit || '行') + '数（可不填）</label><input id="f-total" type="number" inputmode="numeric" min="1" value="' + esc(p.totalRows || '') + '"></div>';
+      h += '<div class="field"><label>计数单位</label><div class="seg">';
+      ['行', '圈'].forEach(function (u) { h += '<button class="chip small' + ((p.unit || '行') === u ? ' on' : '') + '" data-setunit="' + u + '">' + u + '</button>'; });
+      h += '</div></div>';
+    }
     h += field('毛线', 'yarn', d.yarn || '') + field('颜色', 'colour', d.colour || '') + field(p.craft === 'crochet' ? '钩针' : '针', 'needle', d.needle || '');
     h += field('密度', 'gauge', d.gauge || '') + field('尺寸', 'size', d.size || '') + field('用量', 'amount', d.amount || '');
     h += field('图解来源', 'source', p.source || '');
@@ -314,8 +337,11 @@
       ['yarn', 'colour', 'needle', 'gauge', 'size', 'amount'].forEach(function (k) { p.details[k] = document.getElementById('f-' + k).value.trim(); });
       p.source = document.getElementById('f-source').value.trim();
       p.notes = document.getElementById('f-notes').value;
+      const ft = document.getElementById('f-total');
+      if (ft) { const t = parseInt(ft.value, 10); p.totalRows = t > 0 ? t : 0; if (p.totalRows && p.row > p.totalRows) p.row = p.totalRows; }
     }
     app.querySelectorAll('[data-setcraft]').forEach(function (b) { b.onclick = function () { collect(); p.craft = b.dataset.setcraft; renderEdit(p); }; });
+    app.querySelectorAll('[data-setunit]').forEach(function (b) { b.onclick = function () { collect(); p.unit = b.dataset.setunit; renderEdit(p); }; });
     app.querySelectorAll('[data-setstatus]').forEach(function (b) { b.onclick = function () { collect(); p.status = b.dataset.setstatus; renderEdit(p); }; });
     ['cover', 'chart'].forEach(function (kind) {
       const input = document.getElementById('file-' + kind);
@@ -349,8 +375,54 @@
       if (!confirm('确定删除「' + p.name + '」吗？进度和图片都会删除，不能恢复。')) return;
       S.projects = S.projects.filter(function (x) { return x.id !== p.id; });
       ['cover', 'chart'].forEach(function (k) { forgetImage(p.id + ':' + k); Store.deleteImage(p.id + ':' + k).catch(function () {}); });
-      if (!S.projects.some(function (x) { return x.patternId === p.patternId; })) Store.deletePattern(p.patternId);
+      if (p.patternId && !S.projects.some(function (x) { return x.patternId === p.patternId; })) Store.deletePattern(p.patternId);
       Store.save(); ui.editing = null; go('#/');
+    };
+  }
+
+  // ---------- self-made project ----------
+  function renderNew() {
+    const f = ui.newForm || (ui.newForm = { craft: 'knit', unit: '行' });
+    function field(label, key, type) {
+      return '<div class="field"><label for="n-' + key + '">' + label + '</label><input id="n-' + key + '"' + (type ? ' type="number" inputmode="numeric" min="1"' : '') + ' value="' + esc(f[key] || '') + '" autocomplete="off"></div>';
+    }
+    let h = '<div class="screen">';
+    h += '<div class="top-row"><a class="pill-btn" href="#/" style="display:flex;align-items:center" id="n-cancel">取消</a><button class="pill-btn dark" id="n-create">创建</button></div>';
+    h += '<div class="title-block"><h1>自己填写</h1><div class="muted" style="font-size:13px;margin-top:4px">只有名称必填，其它都可以以后再补</div></div>';
+    h += '<div class="card form">';
+    h += field('名称', 'name');
+    h += '<div class="field"><label>类型</label><div class="seg">';
+    ['knit', 'crochet'].forEach(function (c) { h += '<button class="chip small' + (f.craft === c ? ' on' : '') + '" data-ncraft="' + c + '">' + icon(c, 16) + CRAFT[c] + '</button>'; });
+    h += '</div></div>';
+    h += '<div class="field"><label>计数单位</label><div class="seg">';
+    ['行', '圈'].forEach(function (u) { h += '<button class="chip small' + (f.unit === u ? ' on' : '') + '" data-nunit="' + u + '">' + u + '</button>'; });
+    h += '</div></div>';
+    h += field('总' + f.unit + '数（可不填，不填就一直往上数）', 'total', true);
+    h += field('毛线', 'yarn') + field('颜色', 'colour') + field(f.craft === 'crochet' ? '钩针' : '针的尺寸', 'needle');
+    h += field('密度', 'gauge') + field('尺寸', 'size') + field('用量', 'amount');
+    h += '<div class="field"><label for="n-notes">笔记（会显示在计数页）</label><textarea id="n-notes">' + esc(f.notes || '') + '</textarea></div>';
+    h += '</div></div>';
+    app.innerHTML = h;
+    function collect() {
+      ['name', 'total', 'yarn', 'colour', 'needle', 'gauge', 'size', 'amount'].forEach(function (k) { f[k] = document.getElementById('n-' + k).value.trim(); });
+      f.notes = document.getElementById('n-notes').value;
+    }
+    app.querySelectorAll('[data-ncraft]').forEach(function (b) { b.onclick = function () { collect(); f.craft = b.dataset.ncraft; renderNew(); }; });
+    app.querySelectorAll('[data-nunit]').forEach(function (b) { b.onclick = function () { collect(); f.unit = b.dataset.nunit; renderNew(); }; });
+    document.getElementById('n-cancel').onclick = function () { ui.newForm = null; };
+    document.getElementById('n-create').onclick = function () {
+      collect();
+      if (!f.name) { toast('请先填写名称'); document.getElementById('n-name').focus(); return; }
+      const t = parseInt(f.total, 10);
+      const p = {
+        id: uid(), name: f.name, craft: f.craft, status: 'planned', patternId: null,
+        unit: f.unit, totalRows: t > 0 ? t : 0, row: 1, finished: false,
+        details: { yarn: f.yarn || '', colour: f.colour || '', needle: f.needle || '', gauge: f.gauge || '', size: f.size || '', amount: f.amount || '' },
+        source: '', notes: f.notes || '', cover: false, chart: false,
+        createdAt: Date.now(), updatedAt: Date.now(), lastWorked: 0
+      };
+      S.projects.push(p); Store.save(); ui.newForm = null;
+      ui.status = 'planned'; toast('已创建'); go('#/p/' + p.id);
     };
   }
 
@@ -360,16 +432,18 @@
     return s ? s.name : '';
   }
   function renderCounter(p) {
-    const pat = Store.getPattern(p.patternId);
+    const pat = patternFor(p);
     if (!pat) { app.innerHTML = '<div class="screen"><p>找不到这个项目的行计划。</p><a href="#/">返回</a></div>'; return; }
-    const total = pat.rows.length;
+    const open = !pat.rows;                     // self-made with no total: count freely
+    const total = open ? Infinity : pat.rows.length;
     const unit = pat.unit || '行';
     const n = Math.min(Math.max(1, p.row || 1), total);
-    const r = pat.rows[n - 1];
+    const r = open ? { text: '', before: 0, after: 0 } : pat.rows[n - 1];
     const shaping = r.after !== r.before;
-    const pct = p.finished ? 100 : Math.round((n - 1) / total * 100);
+    const pct = open ? 0 : (p.finished ? 100 : Math.round((n - 1) / total * 100));
     let next = '后面没有加减针了';
-    for (let i = n; i < total; i++) {
+    if (pat.simple) next = open ? '' : '还剩 ' + (total - n + 1) + ' ' + unit;
+    else for (let i = n; i < total; i++) {
       const x = pat.rows[i];
       if (x.after !== x.before) {
         next = '下一次' + (x.tag || (x.after > x.before ? '加针' : '减针')) + '：第 ' + (i + 1) + ' ' + unit + (x.side ? ' · ' + esc(x.side) : '') + '（还有 ' + (i + 1 - n) + ' ' + unit + '）';
@@ -385,7 +459,7 @@
     h += '<div class="t"><h1>' + esc(p.name) + '</h1><div class="muted" style="font-size:13px">' + esc(sub) + '</div></div>';
     h += '<button class="round-btn" id="menu" aria-label="更多">' + ICON_MORE + '</button></div>';
     h += '<div class="counter-body"><div class="left">';
-    h += '<div class="row-line"><span class="muted" style="font-size:15px">第</span><b>' + n + '</b><span class="muted" style="font-size:15px">' + unit + ' / 共 ' + total + ' ' + unit + '</span></div>';
+    h += '<div class="row-line"><span class="muted" style="font-size:15px">第</span><b>' + n + '</b><span class="muted" style="font-size:15px">' + unit + (open ? '' : ' / 共 ' + total + ' ' + unit) + '</span></div>';
     h += '<button class="sheep-btn" id="tap" aria-label="完成一' + unit + '"><svg viewBox="0 0 320 250" aria-hidden="true">' + big + '</svg></button>';
     h += '<div class="hint">' + (p.finished ? '全部完成啦' : '轻点小羊，完成一' + unit) + '</div></div><div class="right">';
     if (p.finished) {
@@ -393,6 +467,9 @@
       if (pat.finish) h += '<div class="muted">收针：' + esc(pat.finish) + '</div>';
       if (p.status !== 'done') h += '<button class="pill-btn dark" id="mark-done" style="align-self:center">标记为已完成</button>';
       h += '</div>';
+    } else if (pat.simple) {
+      h += '<div class="card instr"><span class="muted" style="font-size:13px">笔记</span><div class="text" style="font-size:16px;font-weight:400;white-space:pre-wrap">' + (p.notes ? esc(p.notes) : '<span class="placeholder">在项目页点“编辑”可以写笔记，会显示在这里</span>') + '</div></div>';
+      if (next) h += '<div class="next-line">' + next + '</div>';
     } else {
       h += '<div class="card instr"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted" style="font-size:13px">本' + unit + '</span>';
       if (shaping) h += '<span class="shape-pill">' + esc((r.tag || (r.after > r.before ? '加针' : '减针')) + unit + (r.side ? ' · ' + r.side : '')) + '</span>';
@@ -403,8 +480,10 @@
     }
     h += '</div></div>';
     h += '<div class="counter-foot"><button class="pill-btn outline" id="undo">撤销</button>';
-    h += '<div class="track"><div class="bg"></div><div class="fill" style="width:' + pct + '%"></div><svg viewBox="0 0 40 30" style="left:calc((100% - 40px) * ' + (pct / 100) + ')" aria-hidden="true">' + ART_MINI + '</svg></div>';
-    h += '<span class="pct">' + pct + '%</span></div>';
+    if (open) h += '<div style="flex-grow:1"></div><span class="muted" style="font-size:14px">已织 <b class="num" style="color:var(--ink)">' + (n - 1) + '</b> ' + unit + '</span>';
+    else h += '<div class="track"><div class="bg"></div><div class="fill" style="width:' + pct + '%"></div><svg viewBox="0 0 40 30" style="left:calc((100% - 40px) * ' + (pct / 100) + ')" aria-hidden="true">' + ART_MINI + '</svg></div>';
+    if (!open) h += '<span class="pct">' + pct + '%</span>';
+    h += '</div>';
     h += '</div>';
     app.innerHTML = h;
 
@@ -412,8 +491,8 @@
       if (p.finished) return;
       if (n < total) {
         p.row = n + 1;
-        const nr = pat.rows[n];
-        if (nr.after !== nr.before) chime();
+        const nr = open ? null : pat.rows[n];
+        if (nr && nr.after !== nr.before) chime();
       } else { p.finished = true; chime(); }
       p.lastWorked = p.updatedAt = Date.now();
       if (p.status === 'planned') p.status = 'active';
@@ -427,26 +506,26 @@
     };
     const md = document.getElementById('mark-done');
     if (md) md.onclick = function () { p.status = 'done'; p.updatedAt = Date.now(); Store.save(); toast('已放进「已完成」'); renderCounter(p); };
-    document.getElementById('menu').onclick = function () { openCounterMenu(p, total, unit); };
+    document.getElementById('menu').onclick = function () { openCounterMenu(p, open ? 99999 : total, unit, !pat.simple); };
   }
 
   function closeSheet() { sheetRoot.innerHTML = ''; }
-  function openCounterMenu(p, total, unit) {
+  function openCounterMenu(p, total, unit, hasPlan) {
     let h = '<div class="backdrop" id="bd"><div class="sheet" role="dialog" aria-label="更多"><div class="grab"></div>';
-    h += '<button class="item" id="m-plan"><span>查看全部行计划</span><span class="muted">›</span></button>';
-    h += '<div class="jump"><input id="m-row" type="number" inputmode="numeric" min="1" max="' + total + '" placeholder="跳到第几' + unit + '（1–' + total + '）"><button class="pill-btn dark" id="m-go">跳转</button></div>';
+    if (hasPlan) h += '<button class="item" id="m-plan"><span>查看全部行计划</span><span class="muted">›</span></button>';
+    h += '<div class="jump"><input id="m-row" type="number" inputmode="numeric" min="1" max="' + total + '" placeholder="跳到第几' + unit + (total < 99999 ? '（1–' + total + '）' : '') + '"><button class="pill-btn dark" id="m-go">跳转</button></div>';
     h += '<button class="item" id="m-sound"><span>加减针提示音</span><span class="muted">' + (S.settings.sound ? '开' : '关') + '</span></button>';
     h += '<button class="item" id="m-reset"><span>从头开始</span><span class="muted">›</span></button>';
     h += '</div></div>';
     sheetRoot.innerHTML = h;
     document.getElementById('bd').onclick = function (e) { if (e.target.id === 'bd') closeSheet(); };
-    document.getElementById('m-plan').onclick = function () { go('#/p/' + p.id + '/plan'); };
+    if (hasPlan) document.getElementById('m-plan').onclick = function () { go('#/p/' + p.id + '/plan'); };
     document.getElementById('m-go').onclick = function () {
       const v = parseInt(document.getElementById('m-row').value, 10);
-      if (!(v >= 1 && v <= total)) { toast('请输入 1–' + total); return; }
+      if (!(v >= 1 && v <= total)) { toast(total < 99999 ? '请输入 1–' + total : '请输入正整数'); return; }
       p.row = v; p.finished = false; p.updatedAt = Date.now(); Store.save(); closeSheet(); renderCounter(p);
     };
-    document.getElementById('m-sound').onclick = function () { S.settings.sound = !S.settings.sound; Store.save(); if (S.settings.sound) chime(); openCounterMenu(p, total, unit); };
+    document.getElementById('m-sound').onclick = function () { S.settings.sound = !S.settings.sound; Store.save(); if (S.settings.sound) chime(); openCounterMenu(p, total, unit, hasPlan); };
     document.getElementById('m-reset').onclick = function () {
       if (!confirm('从第 1 ' + unit + '重新开始吗？')) return;
       p.row = 1; p.finished = false; p.updatedAt = Date.now(); Store.save(); closeSheet(); renderCounter(p);
