@@ -159,7 +159,6 @@
       h += '</div></a>';
     });
     h += '<button class="new-btn" id="new-btn">' + ICON_PLUS + '新项目</button>';
-    h += '<div class="muted" style="font-size:13px;line-height:1.6;padding:0 6px">新图解先发给 Claude 转换成行计划文件，然后在这里导入。</div>';
     h += '<input type="file" accept=".json,application/json" class="hidden-input" id="new-file">';
     h += '<input type="file" accept=".json,application/json" class="hidden-input" id="restore-file">';
     h += '<div class="footer-links"><button id="backup">备份</button><button id="restore">恢复备份</button></div>';
@@ -184,11 +183,10 @@
   }
   function createProject(pat, status) {
     Store.putPattern(pat);
-    const d = pat.details || {};
     const p = {
       id: uid(), name: pat.name, craft: pat.craft === 'crochet' ? 'crochet' : 'knit', status: status,
       patternId: pat.id, row: 1, finished: false,
-      details: { yarn: d.yarn || '', colour: d.colour || '', needle: d.needle || '', gauge: d.gauge || '', size: d.size || '', amount: d.amount || '' },
+      details: { yarn: '', colour: '', needle: '', gauge: '', size: '', amount: '' },
       source: pat.source || '', notes: '', cover: false, chart: false,
       createdAt: Date.now(), updatedAt: Date.now(), lastWorked: 0
     };
