@@ -180,3 +180,4 @@ a { color: inherit; text-decoration: none; }
 .viewer img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-select: none; }
 .viewer .close { position: absolute; top: calc(env(safe-area-inset-top) + 14px); right: 16px; z-index: 2; background: rgba(255,251,244,0.92); }
 .viewer .vhint { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 18px); left: 0; right: 0; text-align: center; color: #EADFCC; font-size: 13px; }
+.instr + .next-line { margin-top: 6px; }
